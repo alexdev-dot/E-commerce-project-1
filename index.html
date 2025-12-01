@@ -1,0 +1,904 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>AlexMall — Admin & Payments Demo</title>
+<meta name="description" content="AlexMall demo with admin panel (localStorage) and mock payment (Stripe/M-Pesa) integration points." />
+<style>
+  /* ---------- Root / Theme ---------- */
+  :root{
+    --bg:#ffffff;
+    --panel:#ffffff;
+    --text:#111827;
+    --muted:#6b7280;
+    --accent:#c89f3a;
+    --glass: rgba(0,0,0,0.06);
+    --radius:10px;
+    --max-width:1200px;
+  }
+  .dark{
+    --bg:#071018;
+    --panel:#0b1116;
+    --text:#e6eef6;
+    --muted:#98a3b2;
+    --glass: rgba(255,255,255,0.04);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial;
+    background:var(--bg);
+    color:var(--text);
+    -webkit-font-smoothing:antialiased;
+    padding-bottom:60px;
+  }
+  a{color:inherit;text-decoration:none}
+  img{display:block;max-width:100%}
+  small{color:var(--muted)}
+  .container{max-width:var(--max-width);margin:0 auto;padding:0 16px}
+
+  /* ---------- Topbar ---------- */
+  .topbar{position:sticky;top:0;z-index:80;display:flex;align-items:center;gap:12px;padding:10px 0;background:var(--panel);border-bottom:1px solid var(--glass)}
+  .brand{display:flex;align-items:center;gap:12px;padding:0 16px}
+  .brand .logo{font-weight:800;font-size:20px;color:var(--accent)}
+  .brand small{font-weight:600;color:var(--muted)}
+  .search-wrap{flex:1;display:flex;align-items:center;gap:8px;padding:0 16px}
+  .searchbar{display:flex;flex:1;gap:8px}
+  .searchbar input{flex:1;padding:10px 12px;border-radius:8px;border:1px solid var(--glass);background:transparent;color:var(--text)}
+  .searchbar select{padding:10px;border-radius:8px;border:1px solid var(--glass);background:transparent;color:var(--text)}
+  .searchbar button{padding:10px 12px;border-radius:8px;border:0;background:var(--accent);color:#fff;cursor:pointer}
+  .top-actions{display:flex;align-items:center;gap:10px;padding-right:16px}
+  .icon-btn{background:transparent;border:1px solid var(--glass);padding:8px 10px;border-radius:8px;cursor:pointer}
+  .cart-badge{background:var(--accent);color:#fff;padding:4px 8px;border-radius:999px;font-weight:700;font-size:12px;margin-left:8px}
+
+  /* categories */
+  .catbar{display:flex;gap:8px;overflow:auto;padding:12px 0;border-bottom:1px solid var(--glass)}
+  .catbtn{flex:0 0 auto;padding:10px 14px;border-radius:999px;border:1px solid var(--glass);background:transparent;font-weight:700;color:var(--muted);cursor:pointer}
+  .catbtn.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+  /* hero */
+  .hero{display:grid;grid-template-columns:1fr 420px;gap:18px;align-items:stretch;padding:22px 0}
+  .hero-left{padding:22px;border-radius:12px;background:linear-gradient(180deg, rgba(200,159,58,0.06), rgba(200,159,58,0.02))}
+  .hero-left h1{font-size:26px;margin-bottom:8px}
+  .hero-left p{color:var(--muted);margin-bottom:12px}
+  .hero-right img{width:100%;border-radius:12px;object-fit:cover;height:100%}
+
+  /* layout */
+  .layout{display:grid;grid-template-columns:260px 1fr;gap:18px;margin-top:18px}
+  @media (max-width:1000px){ .layout{grid-template-columns:1fr} .hero{grid-template-columns:1fr} }
+
+  /* left filters / admin */
+  .left-panel{background:var(--panel);border-radius:12px;padding:14px;border:1px solid var(--glass)}
+  .filter-group{margin-bottom:12px}
+  .price-row{display:flex;gap:8px}
+  .price-row input{flex:1;padding:8px;border-radius:8px;border:1px solid var(--glass);background:transparent;color:var(--text)}
+
+  /* products area */
+  .products-area{display:flex;flex-direction:column;gap:12px}
+  .controls{display:flex;justify-content:space-between;align-items:center;gap:12px}
+  .products-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:8px}
+  @media (max-width:640px){ .products-grid{grid-template-columns:repeat(2,1fr)} }
+
+  .card{background:var(--panel);border-radius:12px;border:1px solid var(--glass);overflow:hidden;display:flex;flex-direction:column;transition:transform .14s,box-shadow .14s}
+  .card:hover{transform:translateY(-6px);box-shadow:0 12px 30px rgba(2,6,23,0.06)}
+  .card .media{height:170px;overflow:hidden}
+  .card .meta{padding:12px;display:flex;flex-direction:column;gap:8px;flex:1}
+  .title{font-weight:700;font-size:15px}
+  .desc{color:var(--muted);font-size:13px;min-height:36px}
+  .price-row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:auto}
+  .price{font-weight:800;color:var(--text)}
+  .actions{display:flex;gap:8px}
+  .btn-ghost{flex:1;padding:8px;border-radius:8px;border:1px solid var(--glass);background:transparent;cursor:pointer}
+  .btn-buy{flex:1;padding:8px;border-radius:8px;border:0;background:var(--accent);color:#fff;cursor:pointer}
+
+  /* sections */
+  .section-head{display:flex;justify-content:space-between;align-items:center;margin:6px 0 10px}
+
+  /* modal */
+  .modal{position:fixed;inset:0;background:rgba(2,6,23,0.5);display:flex;align-items:center;justify-content:center;padding:18px;z-index:140}
+  .modal .card{width:100%;max-width:980px;display:grid;grid-template-columns:420px 1fr;gap:16px;padding:16px}
+  .thumbs{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+  .thumbs img{width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--glass);cursor:pointer}
+
+  /* cart drawer */
+  .drawer{position:fixed;right:0;top:0;height:100%;width:380px;background:var(--panel);border-left:1px solid var(--glass);padding:14px;z-index:150;box-shadow:-20px 0 40px rgba(0,0,0,0.08);overflow:auto}
+  .cart-item{display:flex;gap:10px;padding:12px 0;border-bottom:1px dashed var(--glass);align-items:center}
+  .cart-item img{width:72px;height:72px;object-fit:cover;border-radius:8px}
+  .cart-actions{display:flex;gap:10px;margin-top:12px}
+
+  /* admin box */
+  .admin-panel{background:var(--panel);border-radius:12px;padding:14px;border:1px solid var(--glass)}
+  .admin-form{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+  .admin-table{width:100%;border-collapse:collapse}
+  .admin-table th, .admin-table td{padding:8px;border-bottom:1px solid var(--glass);text-align:left}
+  .admin-actions{display:flex;gap:8px}
+
+  /* footer */
+  footer{margin-top:28px;padding:18px 0;background:rgb(104, 94, 94);}
+  .site-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid var(--glass);max-width:var(--max-width);margin:18px auto 0;border-radius:8px}
+  @media (max-width:700px){ .site-footer{flex-direction:column;gap:8px;text-align:center} }
+
+  .muted{color:var(--muted)}
+  .hidden{display:none}
+  .small{font-size:13px;color:var(--muted)}
+  input, select, textarea{background:transparent;color:var(--text)}
+</style>
+</head>
+<body>
+
+  <!-- TOPBAR -->
+  <div class="topbar">
+    <div class="brand">
+      <div class="logo">Jumia stores</div>
+      <small>Deals you'll love every day</small>
+    </div>
+
+    <div class="search-wrap container" style="display:flex;align-items:center">
+      <div class="searchbar" style="flex:1">
+        <select id="catSelect" aria-label="Category" title="Select category">
+          <option value="All">All categories</option>
+        </select>
+        <input id="searchInput" placeholder="Search products, e.g. smartphone or shoes" aria-label="Search products" />
+        <button id="searchBtn">Search</button>
+      </div>
+    </div>
+
+    <div style="margin-left:auto;padding-right:16px" class="top-actions">
+      <button id="themeToggle" class="icon-btn" title="Toggle theme">🌗</button>
+      <button id="accountBtn" class="icon-btn">Account</button>
+      <button id="adminBtn" class="icon-btn">Admin</button>
+      <button id="cartBtn" class="icon-btn">Cart <span id="cartCount" class="cart-badge">0</span></button>
+    </div>
+  </div>
+
+  <!-- CATEGORY BAR -->
+  <div class="container">
+    <div class="catbar" id="catbar" aria-label="Categories"></div>
+  </div>
+
+  <!-- HERO -->
+  <div class="container">
+    <div class="hero">
+      <div class="hero-left">
+        <h1>Ready to serve you warmly and legit goods and services.</h1>
+        <p class="muted">Fast delivery • Secure payments • Daily offers</p>
+        <div class="hero-cta" style="margin-top:12px">
+          <button id="ctaShop" class="btn-buy">Shop now</button>
+          <button id="ctaDeals" class="btn-ghost">Top deals</button>
+        </div>
+        <div style="margin-top:14px" class="muted">Shop by category:</div>
+        <div style="margin-top:10px" id="categoryRow" class="catbar"></div>
+      </div>
+      <div class="hero-right">
+        <img src="https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=1200&q=70&auto=format&fit=crop" alt="banner">
+      </div>
+    </div>
+  </div>
+
+  <!-- LAYOUT: filters + products -->
+  <div class="container">
+    <div class="layout">
+      <!-- Left: filters + admin (admin panel will appear in modal) -->
+      <aside class="left-panel">
+        <div class="filter-group">
+          <h4>Category</h4>
+          <div id="filterCategories" style="display:flex;flex-direction:column;gap:8px"></div>
+        </div>
+
+        <div class="filter-group">
+          <h4>Price</h4>
+          <div class="price-row">
+            <input id="minPrice" placeholder="Min" inputmode="numeric">
+            <input id="maxPrice" placeholder="Max" inputmode="numeric">
+          </div>
+        </div>
+
+        <div class="filter-group">
+          <h4>Sort</h4>
+          <select id="sortSelect" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--glass);">
+            <option value="relevance">Relevance</option>
+            <option value="price-asc">Price: Low → High</option>
+            <option value="price-desc">Price: High → Low</option>
+          </select>
+        </div>
+
+        <div class="filter-group">
+          <h4>Rating</h4>
+          <label><input type="checkbox" data-min-rating="4"> 4★ & up</label>
+          <label><input type="checkbox" data-min-rating="3"> 3★ & up</label>
+        </div>
+
+        <div class="filter-group">
+          <h4>Quick Links</h4>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <button class="catbtn" data-cat="Top Deals">Top Deals</button>
+            <button class="catbtn" data-cat="New Arrivals">New Arrivals</button>
+            <button class="catbtn" data-cat="Recommended">Recommended</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Right: products -->
+      <main class="products-area">
+        <div class="controls">
+          <div class="left">
+            <strong id="resultText">Showing products</strong>
+          </div>
+          <div class="right">
+            <small class="muted">View</small>
+            <button id="gridView" class="btn-ghost">Grid</button>
+            <button id="listView" class="btn-ghost">List</button>
+          </div>
+        </div>
+
+        <div class="section-head">
+          <h3>Top Deals</h3>
+          <div class="section-sub">Limited-time offers</div>
+        </div>
+        <section id="topDeals" class="products-grid"></section>
+
+        <div class="section-head" style="margin-top:14px">
+          <h3>New Arrivals</h3>
+          <div class="section-sub">Fresh picks</div>
+        </div>
+        <section id="newArrivals" class="products-grid"></section>
+
+        <div class="section-head" style="margin-top:14px">
+          <h3>Recommended</h3>
+          <div class="section-sub">Products you might like</div>
+        </div>
+        <section id="recommended" class="products-grid"></section>
+
+        <div style="text-align:center;margin:18px 0">
+          <button id="loadMore" class="btn-ghost">Load more</button>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- PRODUCT MODAL -->
+  <div id="productModal" class="modal hidden" aria-hidden="true">
+    <div class="card">
+      <div>
+        <div id="modalMain" style="height:360px;border-radius:10px;overflow:hidden">
+          <img id="modalMainImg" src="" alt="" style="width:100%;height:100%;object-fit:cover">
+        </div>
+        <div id="modalThumbs" class="thumbs" style="margin-top:10px"></div>
+      </div>
+      <div>
+        <h3 id="modalTitle"></h3>
+        <div class="muted" id="modalCat"></div>
+        <div style="margin-top:10px"><strong id="modalPrice" class="price"></strong></div>
+        <p id="modalDesc" class="muted" style="margin-top:8px"></p>
+
+        <div style="display:flex;gap:10px;align-items:center;margin-top:12px">
+          <label style="display:flex;align-items:center;gap:8px">Qty:
+            <input id="modalQty" type="number" min="1" value="1" style="width:70px;padding:8px;border-radius:8px;border:1px solid var(--glass)">
+          </label>
+          <button id="modalAdd" class="btn-buy">Add to cart</button>
+          <button id="modalClose" class="btn-ghost">Close</button>
+        </div>
+
+        <div style="margin-top:14px" class="muted">Secure payment • 7-day returns</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CART DRAWER -->
+  <div id="cartDrawer" class="drawer hidden" aria-hidden="true">
+    <h3>Shopping cart</h3>
+    <div id="cartItems" style="margin-top:10px"></div>
+    <div style="margin-top:14px;display:flex;justify-content:space-between;align-items:center">
+      <strong>Subtotal</strong>
+      <strong id="cartTotal">$0.00</strong>
+    </div>
+    <div class="cart-actions">
+      <button id="checkoutBtn" class="btn-buy" style="flex:1">Checkout</button>
+      <button id="clearCartBtn" class="btn-ghost" style="flex:1">Clear</button>
+    </div>
+    <div style="margin-top:10px" class="muted small">Note: Payment is simulated. Replace the mock call with your secure backend call for real payments.</div>
+  </div>
+
+  <!-- ADMIN MODAL -->
+  <div id="adminModal" class="modal hidden" aria-hidden="true">
+    <div class="admin-panel">
+      <h3>Admin — Products</h3>
+
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px">
+        <label class="small">Admin password:
+          <input id="adminPassword" type="password" placeholder="enter admin password" style="padding:8px;border-radius:8px;border:1px solid var(--glass);margin-left:8px">
+        </label>
+        <button id="adminLoginBtn" class="btn-ghost">Login</button>
+        <button id="adminClose" class="btn-ghost" style="margin-left:auto">Close</button>
+      </div>
+
+      <div id="adminControls" class="hidden">
+        <form id="productForm" class="admin-form">
+          <input id="prodId" type="hidden">
+          <input id="prodName" placeholder="Name" required style="padding:8px;border-radius:8px;border:1px solid var(--glass)">
+          <input id="prodPrice" placeholder="Price" type="number" step="0.01" required style="padding:8px;border-radius:8px;border:1px solid var(--glass)">
+          <input id="prodImage" placeholder="Image URL" required style="padding:8px;border-radius:8px;border:1px solid var(--glass)">
+          <input id="prodCategory" placeholder="Category" required style="padding:8px;border-radius:8px;border:1px solid var(--glass)">
+          <select id="prodTag" style="padding:8px;border-radius:8px;border:1px solid var(--glass)">
+            <option>Top Deals</option><option>New Arrivals</option><option>Recommended</option>
+          </select>
+          <textarea id="prodDesc" placeholder="Short description" rows="2" style="padding:8px;border-radius:8px;border:1px solid var(--glass)"></textarea>
+          <div style="display:flex;gap:8px">
+            <button id="saveProd" class="btn-buy" type="button">Save product</button>
+            <button id="resetProd" class="btn-ghost" type="button">Reset</button>
+          </div>
+        </form>
+
+        <table class="admin-table" id="productTable">
+          <thead><tr><th>ID</th><th>Name</th><th>Price</th><th>Category</th><th>Tag</th><th>Actions</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- AUTH MODAL (simple) -->
+  <div id="authModal" class="modal hidden" aria-hidden="true">
+    <div class="admin-panel">
+      <h3 id="authTitle">Login</h3>
+      <form id="authForm" style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+        <input name="username" placeholder="Username" required style="padding:8px;border-radius:8px;border:1px solid var(--glass)">
+        <input name="password" type="password" placeholder="Password" required style="padding:8px;border-radius:8px;border:1px solid var(--glass)">
+        <div style="display:flex;gap:8px">
+          <button type="submit" class="btn-buy" style="flex:1">Submit</button>
+          <button id="authClose" type="button" class="btn-ghost" style="flex:1">Close</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- FOOTER -->
+  <footer>
+    <div class="site-footer container">
+      <div>© <span id="year"></span> Jumia stores</div>
+      <div class="muted">Enjoy the services whivh we offer.</div>
+      <div style="display:flex;gap:10px">
+        <a class="muted" href="#" aria-label="facebook">Facebook</a>
+        <a class="muted" href="#" aria-label="twitter">Twitter</a>
+        <a class="muted" href="#" aria-label="instagram">Instagram</a>
+      </div>
+    </div>
+  </footer>
+
+<script>
+/* ======================================================
+   AlexMall — Single-file demo with Admin & Mock Payment
+   - Products are stored in localStorage (key: PRODUCTS_KEY)
+   - Admin panel edits the same storage (add/edit/delete)
+   - Cart stored in localStorage (key: CART_KEY)
+   - Checkout uses a mock "Pay Now" flow; comments show where to add Stripe/M-Pesa
+   ====================================================== */
+
+/* -------------------------
+   Keys & Defaults
+   ------------------------- */
+const PRODUCTS_KEY = 'alexmall_products_v1';
+const CART_KEY = 'alexmall_cart_v1';
+const USERS_KEY = 'alexmall_users_v1';
+const SESSION_KEY = 'alexmall_session_v1';
+const THEME_KEY = 'alexmall_theme_v1';
+
+/* Default product set (20) — will be saved to localStorage if not present */
+const DEFAULT_PRODUCTS = [
+  {id:1, name:"Auric Headphones", price:129.00, category:"Electronics", img:["https://images.unsplash.com/photo-1518444020844-7f3a1d2f9b0e?w=900&q=60"], desc:"Premium over-ear headphones.", rating:4.5, tag:"Top Deals"},
+  {id:2, name:"Gilded Lamp", price:79.00, category:"Home & Kitchen", img:["https://images.unsplash.com/photo-1519710164239-da123dc03ef4?w=900&q=60"], desc:"Minimal table lamp.", rating:4.2, tag:"New Arrivals"},
+  {id:3, name:"Velvet Chair", price:249.00, category:"Home & Kitchen", img:["https://images.unsplash.com/photo-1549187774-b4e9d8c8b3f3?w=900&q=60"], desc:"Comfortable accent chair.", rating:4.3, tag:"Recommended"},
+  {id:4, name:"Citrine Watch", price:199.00, category:"Fashion", img:["https://images.unsplash.com/photo-1519741492226-3b1f6f7f3c6f?w=900&q=60"], desc:"Elegant analog watch.", rating:4.6, tag:"Top Deals"},
+  {id:5, name:"PixelPhone 12", price:599.00, category:"Phones", img:["https://images.unsplash.com/photo-1510557880182-3a935d70b4d8?w=900&q=60"], desc:"Fast performance & crisp display.", rating:4.4, tag:"Top Deals"},
+  {id:6, name:"Canvas Tote", price:39.00, category:"Fashion", img:["https://images.unsplash.com/photo-1520975698518-6d44b33f6b7c?w=900&q=60"], desc:"Durable canvas tote.", rating:4.0, tag:"New Arrivals"},
+  {id:7, name:"Slate Mug", price:18.50, category:"Home & Kitchen", img:["https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=900&q=60"], desc:"Ceramic mug.", rating:4.1, tag:"Recommended"},
+  {id:8, name:"Ridge Backpack", price:89.00, category:"Fashion", img:["https://images.unsplash.com/photo-1491553895911-0055eca6402d?w=900&q=60"], desc:"Water-resistant backpack.", rating:4.4, tag:"Top Deals"},
+  {id:9, name:"Echo Speaker", price:139.00, category:"Electronics", img:["https://images.unsplash.com/photo-1498050108023-c5249f4df085?w=900&q=60"], desc:"Smart speaker.", rating:4.2, tag:"Recommended"},
+  {id:10, name:"Nightingale Pillow", price:29.00, category:"Home & Kitchen", img:["https://images.unsplash.com/photo-1540574163026-643ea20ade25?w=900&q=60"], desc:"Soft microfiber pillow.", rating:4.0, tag:"New Arrivals"},
+  {id:11, name:"Laptop Pro 14", price:1299.00, category:"Computing", img:["https://images.unsplash.com/photo-1515879218367-8466d910aaa4?w=900&q=60"], desc:"High performance laptop.", rating:4.7, tag:"Top Deals"},
+  {id:12, name:"Satin Scarf", price:34.00, category:"Fashion", img:["https://images.unsplash.com/photo-1503341455253-b2e723bb3dbb?w=900&q=60"], desc:"Lightweight scarf.", rating:4.1, tag:"Recommended"},
+  {id:13, name:"Travel Flask", price:22.00, category:"Supermarket", img:["https://images.unsplash.com/photo-1532634896-26909d0d0d97?w=900&q=60"], desc:"Insulated flask.", rating:4.0, tag:"New Arrivals"},
+  {id:14, name:"Gold Necklace", price:150.00, category:"Fashion", img:["https://images.unsplash.com/photo-1548579677-6b432f0f5b9e?w=900&q=60"], desc:"Delicate necklace.", rating:4.5, tag:"Top Deals"},
+  {id:15, name:"Smartwatch X", price:179.00, category:"Phones", img:["https://images.unsplash.com/photo-1519741492226-3b1f6f7f3c6f?w=900&q=60"], desc:"Health tracking smartwatch.", rating:4.3, tag:"Recommended"},
+  {id:16, name:"USB-C Hub", price:39.99, category:"Computing", img:["https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=900&q=60"], desc:"Multiport adapter.", rating:4.1, tag:"New Arrivals"},
+  {id:17, name:"LED Desk Lamp", price:45.00, category:"Home & Kitchen", img:["https://images.unsplash.com/photo-1505691723518-36a0f1d5f7a6?w=900&q=60"], desc:"Adjustable desk lamp.", rating:4.2, tag:"Recommended"},
+  {id:18, name:"Wireless Mouse", price:29.99, category:"Computing", img:["https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=900&q=60"], desc:"Ergonomic mouse.", rating:4.0, tag:"Top Deals"},
+  {id:19, name:"Skin Care Set", price:79.00, category:"Beauty", img:["https://images.unsplash.com/photo-1542831371-d531d36971e6?w=900&q=60"], desc:"Daily care set.", rating:4.6, tag:"New Arrivals"},
+  {id:20, name:"Kitchen Knife Set", price:99.00, category:"Home & Kitchen", img:["https://images.unsplash.com/photo-1586201375759-1f66a7c3f6b0?w=900&q=60"], desc:"Professional knife collection.", rating:4.5, tag:"Recommended"}
+];
+
+/* -------------------------
+   Helper functions
+   ------------------------- */
+function byId(id){ return document.getElementById(id); }
+function formatPrice(v){ return '$' + v.toFixed(2); }
+function uid(){ return Date.now() + Math.floor(Math.random()*999); }
+
+/* -------------------------
+   Persist / load products
+   ------------------------- */
+function loadProducts(){
+  const raw = localStorage.getItem(PRODUCTS_KEY);
+  if(!raw){
+    localStorage.setItem(PRODUCTS_KEY, JSON.stringify(DEFAULT_PRODUCTS));
+    return DEFAULT_PRODUCTS.slice();
+  }
+  try {
+    return JSON.parse(raw);
+  } catch(e){
+    console.error('Invalid products in localStorage, resetting', e);
+    localStorage.setItem(PRODUCTS_KEY, JSON.stringify(DEFAULT_PRODUCTS));
+    return DEFAULT_PRODUCTS.slice();
+  }
+}
+function saveProducts(list){
+  localStorage.setItem(PRODUCTS_KEY, JSON.stringify(list));
+  // update UI data
+  loadAndRender();
+}
+let PRODUCTS = loadProducts();
+
+/* -------------------------
+   Cart
+   ------------------------- */
+let cart = JSON.parse(localStorage.getItem(CART_KEY) || '[]');
+function saveCart(){
+  localStorage.setItem(CART_KEY, JSON.stringify(cart));
+  refreshCartUI();
+}
+function refreshCartUI(){
+  const count = cart.reduce((s,i)=> s + i.qty, 0);
+  byId('cartCount').textContent = count;
+}
+refreshCartUI();
+
+/* -------------------------
+   Theme & Year
+   ------------------------- */
+byId('year').textContent = new Date().getFullYear();
+let theme = localStorage.getItem(THEME_KEY) || 'light';
+function applyTheme(){
+  if(theme === 'dark') document.body.classList.add('dark'); else document.body.classList.remove('dark');
+}
+byId('themeToggle').addEventListener('click', ()=> { theme = (theme === 'dark') ? 'light' : 'dark'; localStorage.setItem(THEME_KEY, theme); applyTheme(); });
+applyTheme();
+
+/* -------------------------
+   Category UI init
+   ------------------------- */
+const CATEGORIES = ["All","Electronics","Fashion","Phones","Beauty","Computing","Supermarket","Home & Kitchen"];
+const catSelect = byId('catSelect');
+const catbar = byId('catbar');
+const categoryRow = byId('categoryRow');
+const filterCategories = byId('filterCategories');
+
+CATEGORIES.forEach(cat => {
+  const opt = document.createElement('option'); opt.value = cat; opt.textContent = cat; catSelect.appendChild(opt);
+  const btn = document.createElement('button'); btn.className = 'catbtn'; btn.textContent = cat; btn.dataset.cat = cat;
+  btn.addEventListener('click', ()=> selectCategory(cat));
+  catbar.appendChild(btn);
+  const rowBtn = document.createElement('button'); rowBtn.className = 'catbtn'; rowBtn.textContent = cat; rowBtn.dataset.cat = cat;
+  rowBtn.addEventListener('click', ()=> selectCategory(cat));
+  categoryRow.appendChild(rowBtn);
+  const leftItem = document.createElement('button'); leftItem.className='catbtn'; leftItem.textContent = cat; leftItem.dataset.cat = cat;
+  leftItem.addEventListener('click', ()=> selectCategory(cat));
+  const label = document.createElement('label'); label.style.marginBottom='6px'; label.appendChild(leftItem);
+  filterCategories.appendChild(label);
+});
+
+/* -------------------------
+   Search / Filters / Render
+   ------------------------- */
+let state = { query:'', category:'All', sort:'relevance', visible:12 };
+byId('searchBtn').addEventListener('click', ()=>{ state.query = byId('searchInput').value.trim(); renderAll(true); });
+byId('searchInput').addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ state.query = e.target.value.trim(); renderAll(true); }});
+byId('sortSelect').addEventListener('change', (e)=>{ state.sort = e.target.value; renderAll(true); });
+byId('minPrice').addEventListener('input', ()=> renderAll(true));
+byId('maxPrice').addEventListener('input', ()=> renderAll(true));
+document.querySelectorAll('input[data-min-rating]').forEach(cb=>cb.addEventListener('change', ()=> renderAll(true)));
+document.querySelectorAll('.catbtn').forEach(b => b.addEventListener('click', ()=> selectCategory(b.dataset.cat || b.textContent)));
+
+function selectCategory(cat){
+  state.category = cat;
+  document.querySelectorAll('.catbtn').forEach(x => x.classList.toggle('active', x.textContent === cat));
+  renderAll(true);
+}
+
+function getFilteredProducts(){
+  PRODUCTS = loadProducts(); // refresh from storage in case admin changed them
+  let list = PRODUCTS.slice();
+  if(state.category && state.category !== 'All') list = list.filter(p => p.category === state.category);
+  if(state.query){
+    const q = state.query.toLowerCase();
+    list = list.filter(p => (p.name + ' ' + p.desc + ' ' + p.category).toLowerCase().includes(q));
+  }
+  const minP = parseFloat(byId('minPrice').value) || 0;
+  const maxP = parseFloat(byId('maxPrice').value) || Infinity;
+  list = list.filter(p => p.price >= minP && p.price <= maxP);
+  const ratings = Array.from(document.querySelectorAll('input[data-min-rating]:checked')).map(e=>parseFloat(e.dataset.minRating));
+  if(ratings.length){ const minRating = Math.min(...ratings); list = list.filter(p => (p.rating||0) >= minRating); }
+  if(state.sort === 'price-asc') list.sort((a,b)=>a.price-b.price);
+  if(state.sort === 'price-desc') list.sort((a,b)=>b.price-a.price);
+  return list;
+}
+
+/* section elements */
+const topDealsEl = byId('topDeals');
+const newArrivalsEl = byId('newArrivals');
+const recommendedEl = byId('recommended');
+
+function productCardHTML(p){
+  return `
+    <article class="card" data-id="${p.id}">
+      <div class="media"><img src="${p.img[0]}" alt="${p.name}"></div>
+      <div class="meta">
+        <div class="title">${p.name}</div>
+        <div class="desc">${p.desc}</div>
+        <div class="price-row">
+          <div><span class="price">${formatPrice(p.price)}</span></div>
+          <div class="actions">
+            <button class="btn-ghost" data-action="view" data-id="${p.id}">View</button>
+            <button class="btn-buy" data-action="add" data-id="${p.id}">Add</button>
+          </div>
+        </div>
+      </div>
+    </article>
+  `;
+}
+
+function renderAll(resetVisible=false){
+  if(resetVisible) state.visible = 12;
+  const list = getFilteredProducts();
+  const top = list.filter(p => p.tag === 'Top Deals').slice(0, state.visible);
+  const newA = list.filter(p => p.tag === 'New Arrivals').slice(0, state.visible);
+  const rec = list.filter(p => p.tag === 'Recommended').slice(0, state.visible);
+
+  topDealsEl.innerHTML = top.length ? top.map(productCardHTML).join('') : '<div class="muted">No top deals match your filters.</div>';
+  newArrivalsEl.innerHTML = newA.length ? newA.map(productCardHTML).join('') : '<div class="muted">No new arrivals match your filters.</div>';
+  recommendedEl.innerHTML = rec.length ? rec.map(productCardHTML).join('') : '<div class="muted">No recommendations match your filters.</div>';
+
+  // attach delegates
+  [topDealsEl, newArrivalsEl, recommendedEl].forEach(section => {
+    section.querySelectorAll('[data-action="add"]').forEach(b => b.onclick = ()=> addToCart(Number(b.dataset.id),1));
+    section.querySelectorAll('[data-action="view"]').forEach(b => b.onclick = ()=> openProductModal(Number(b.dataset.id)));
+  });
+
+  byId('resultText').textContent = `Showing ${list.length} products (filtered)`;
+}
+
+/* initial render */
+renderAll(true);
+
+/* load more */
+byId('loadMore').addEventListener('click', ()=> { state.visible += 12; renderAll(); });
+
+/* view toggles */
+byId('gridView').addEventListener('click', ()=> document.querySelectorAll('.products-grid').forEach(g => g.style.gridTemplateColumns = 'repeat(auto-fill,minmax(220px,1fr))'));
+byId('listView').addEventListener('click', ()=> document.querySelectorAll('.products-grid').forEach(g => g.style.gridTemplateColumns = 'repeat(1,1fr)'));
+
+/* CTA buttons */
+byId('ctaShop').addEventListener('click', ()=> { selectCategory('All'); window.scrollTo({top:420,behavior:'smooth'}); });
+byId('ctaDeals').addEventListener('click', ()=> { selectCategory('Electronics'); window.scrollTo({top:420,behavior:'smooth'}); });
+
+/* -------------------------
+   Product modal
+   ------------------------- */
+const productModal = byId('productModal');
+const modalMainImg = byId('modalMainImg');
+const modalTitle = byId('modalTitle');
+const modalPrice = byId('modalPrice');
+const modalDesc = byId('modalDesc');
+const modalCat = byId('modalCat');
+const modalThumbs = byId('modalThumbs');
+const modalQty = byId('modalQty');
+const modalAdd = byId('modalAdd');
+const modalClose = byId('modalClose');
+
+function openProductModal(id){
+  const p = (loadProducts()).find(x=>x.id===id); if(!p) return;
+  modalMainImg.src = p.img[0];
+  modalTitle.textContent = p.name;
+  modalPrice.textContent = formatPrice(p.price);
+  modalDesc.textContent = p.desc;
+  modalCat.textContent = p.category;
+  modalQty.value = 1;
+  modalThumbs.innerHTML = p.img.map(s => `<img src="${s}" alt="">`).join('');
+  modalThumbs.querySelectorAll('img').forEach(img => img.addEventListener('click', ()=> modalMainImg.src = img.src));
+  modalAdd.onclick = ()=>{ addToCart(p.id, Number(modalQty.value)||1); closeModal(); showToast('Added to cart'); };
+  productModal.classList.remove('hidden'); productModal.setAttribute('aria-hidden','false');
+}
+function closeModal(){ productModal.classList.add('hidden'); productModal.setAttribute('aria-hidden','true'); }
+modalClose.addEventListener('click', closeModal);
+productModal.addEventListener('click', (e)=>{ if(e.target === productModal) closeModal(); });
+
+/* -------------------------
+   Cart drawer & functions
+   ------------------------- */
+const cartDrawer = byId('cartDrawer');
+const cartItemsEl = byId('cartItems');
+const cartTotalEl = byId('cartTotal');
+
+byId('cartBtn').addEventListener('click', ()=> { cartDrawer.classList.remove('hidden'); cartDrawer.setAttribute('aria-hidden','false'); renderCart(); });
+
+function renderCart(){
+  if(cart.length === 0){
+    cartItemsEl.innerHTML = '<div class="muted">Your cart is empty.</div>';
+    cartTotalEl.textContent = '$0.00';
+    refreshCartUI();
+    return;
+  }
+  const html = cart.map(item => {
+    const p = loadProducts().find(x=>x.id===item.id);
+    return `
+      <div class="cart-item" data-id="${item.id}">
+        <img src="${p.img[0]}" alt="${p.name}">
+        <div style="flex:1">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong>${p.name}</strong>
+            <div>${formatPrice(p.price * item.qty)}</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
+            <button class="btn-ghost" data-dec="${item.id}">−</button>
+            <input data-qty="${item.id}" type="number" min="1" value="${item.qty}" style="width:64px;padding:6px;border-radius:8px;border:1px solid var(--glass)">
+            <button class="btn-ghost" data-inc="${item.id}">+</button>
+            <button class="btn" data-rem="${item.id}">Remove</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+  cartItemsEl.innerHTML = html;
+  cartItemsEl.querySelectorAll('[data-inc]').forEach(b=>b.onclick = ()=> changeQty(Number(b.dataset.inc),1));
+  cartItemsEl.querySelectorAll('[data-dec]').forEach(b=>b.onclick = ()=> changeQty(Number(b.dataset.dec),-1));
+  cartItemsEl.querySelectorAll('[data-rem]').forEach(b=>b.onclick = ()=> removeFromCart(Number(b.dataset.rem)));
+  cartItemsEl.querySelectorAll('[data-qty]').forEach(i=>i.onchange = ()=> setQty(Number(i.dataset.qty), Number(i.value)||1));
+  const total = cart.reduce((s,i)=> s + (loadProducts().find(p=>p.id===i.id).price * i.qty), 0);
+  cartTotalEl.textContent = formatPrice(total);
+  refreshCartUI();
+}
+function addToCart(id, qty=1){
+  const found = cart.find(i => i.id === id);
+  if(found) found.qty += qty; else cart.push({id, qty});
+  saveCart();
+  renderCart();
+}
+function changeQty(id, delta){
+  const it = cart.find(i=>i.id===id); if(!it) return; it.qty = Math.max(1, it.qty + delta); saveCart(); renderCart();
+}
+function setQty(id, q){ const it = cart.find(i=>i.id===id); if(!it) return; it.qty = Math.max(1, q); saveCart(); renderCart(); }
+function removeFromCart(id){ cart = cart.filter(i=>i.id!==id); saveCart(); renderCart(); }
+byId('clearCartBtn').addEventListener('click', ()=> { if(confirm('Clear cart?')){ cart = []; saveCart(); renderCart(); } });
+
+/* -------------------------
+   Checkout flow (mock)
+   ------------------------- */
+byId('checkoutBtn').addEventListener('click', async ()=> {
+  if(cart.length === 0){ alert('Cart is empty'); return; }
+
+  // 1) collect basic order info (demo)
+  const buyer = prompt('Full name for delivery:');
+  if(!buyer) return;
+  const addr = prompt('Delivery address:');
+  if(!addr) return;
+
+  // 2) show payment options (mock)
+  const method = prompt('Enter payment method: "stripe" or "mpesa" (this is a demo). Type stripe or mpesa:').toLowerCase();
+  if(!method) return;
+
+  // 3) Simulated network delay + mock success
+  showToast('Processing payment (mock)...');
+  await new Promise(res => setTimeout(res, 1200));
+
+  // MOCK: place where you will call your secure backend to create a payment session.
+  // For Stripe (recommended):
+  //
+  //   // FRONTEND (example):
+  //   const resp = await fetch('/create-checkout-session', {
+  //     method: 'POST',
+  //     headers: { 'Content-Type': 'application/json' },
+  //     body: JSON.stringify({ items: cartItemsForBackend })
+  //   });
+  //   const data = await resp.json();
+  //   // then redirect to Stripe Checkout:
+  //   const stripe = Stripe('pk_test_...'); // public key only (but you need backend to create session)
+  //   await stripe.redirectToCheckout({ sessionId: data.id });
+  //
+  // For M-Pesa Daraja (Kenya), you should call your backend endpoint which will:
+  //   1) build the STK Push request /access token using your app credentials (server-side)
+  //   2) send the payment request to Safaricom and return the status to the frontend
+  //
+  // IMPORTANT: do not embed secret keys in frontend. Always do payment creation on server.
+
+  // For this demo we simulate success:
+  const success = true; // pretend the payment succeeded
+  if(success){
+    alert('Payment simulated: success. Order placed. Thank you!');
+    cart = []; saveCart(); renderCart();
+  } else {
+    alert('Payment failed (simulated).');
+  }
+});
+
+/* -------------------------
+   Toast helper
+   ------------------------- */
+function showToast(msg){
+  const t = document.createElement('div'); t.textContent = msg;
+  Object.assign(t.style,{position:'fixed',right:'18px',bottom:'18px',background: 'var(--text)',color:'#fff',padding:'8px 12px',borderRadius:'8px',zIndex:9999});
+  document.body.appendChild(t);
+  setTimeout(()=>{ t.style.opacity='0'; t.style.transform='translateY(10px)'; },1200);
+  setTimeout(()=> t.remove(),1900);
+}
+
+/* -------------------------
+   ADMIN: simple password + CRUD in localStorage
+   - Admin password (demo): admin123
+   - In production use a secure backend + auth
+   ------------------------- */
+const adminModal = byId('adminModal');
+const adminLoginBtn = byId('adminLoginBtn');
+const adminCloseBtn = byId('adminClose');
+const adminControls = document.getElementById('adminControls');
+const adminPassword = byId('adminPassword');
+const productForm = byId('productForm');
+const productTableBody = document.querySelector('#productTable tbody');
+const saveProdBtn = byId('saveProd');
+const resetProdBtn = byId('resetProd');
+
+adminCloseBtn.addEventListener('click', ()=> { adminModal.classList.add('hidden'); adminModal.setAttribute('aria-hidden','true'); adminControls.classList.add('hidden'); });
+byId('adminBtn').addEventListener('click', ()=> { adminModal.classList.remove('hidden'); adminModal.setAttribute('aria-hidden','false'); });
+
+adminLoginBtn.addEventListener('click', ()=> {
+  const pw = adminPassword.value;
+  // DEMO: simple password check. In production, protect this route properly on the server.
+  if(pw === 'admin123'){
+    adminControls.classList.remove('hidden');
+    adminPassword.value = '';
+    renderAdminTable();
+  } else {
+    alert('Invalid admin password (demo). Use admin123 to open admin.');
+  }
+});
+
+/* Admin CRUD helpers */
+function renderAdminTable(){
+  PRODUCTS = loadProducts();
+  productTableBody.innerHTML = PRODUCTS.map(p => `
+    <tr data-id="${p.id}">
+      <td>${p.id}</td>
+      <td>${escapeHtml(p.name)}</td>
+      <td>${formatPrice(p.price)}</td>
+      <td>${escapeHtml(p.category)}</td>
+      <td>${escapeHtml(p.tag||'')}</td>
+      <td>
+        <div class="admin-actions">
+          <button class="btn-ghost" data-edit="${p.id}">Edit</button>
+          <button class="btn-ghost" data-delete="${p.id}">Delete</button>
+        </div>
+      </td>
+    </tr>
+  `).join('');
+  // attach
+  productTableBody.querySelectorAll('[data-edit]').forEach(b => b.onclick = ()=> loadProductToForm(Number(b.dataset.edit)));
+  productTableBody.querySelectorAll('[data-delete]').forEach(b => b.onclick = ()=> { if(confirm('Delete product?')) deleteProduct(Number(b.dataset.delete)); });
+}
+
+function loadProductToForm(id){
+  const p = loadProducts().find(x=>x.id===id); if(!p) return;
+  byId('prodId').value = p.id;
+  byId('prodName').value = p.name;
+  byId('prodPrice').value = p.price;
+  byId('prodImage').value = p.img[0] || '';
+  byId('prodCategory').value = p.category;
+  byId('prodTag').value = p.tag || 'Top Deals';
+  byId('prodDesc').value = p.desc || '';
+}
+
+saveProdBtn.addEventListener('click', ()=> {
+  const idVal = byId('prodId').value;
+  const name = byId('prodName').value.trim();
+  const price = parseFloat(byId('prodPrice').value);
+  const image = byId('prodImage').value.trim();
+  const category = byId('prodCategory').value.trim();
+  const tag = byId('prodTag').value;
+  const desc = byId('prodDesc').value.trim();
+
+  if(!name || !image || !category || isNaN(price)) return alert('Please fill product fields correctly');
+
+  let arr = loadProducts();
+  if(idVal){ // edit
+    const id = Number(idVal);
+    const i = arr.findIndex(x=>x.id===id);
+    if(i >= 0){
+      arr[i] = { ...arr[i], name, price, img:[image], category, tag, desc };
+    }
+  } else { // new
+    const newId = arr.length ? Math.max(...arr.map(x=>x.id)) + 1 : 1;
+    arr.push({ id:newId, name, price, img:[image], category, tag, desc, rating:4.0 });
+  }
+  saveProducts(arr);
+  renderAdminTable();
+  productForm.reset();
+  showToast('Product saved');
+});
+
+resetProdBtn.addEventListener('click', ()=> productForm.reset());
+
+function deleteProduct(id){
+  let arr = loadProducts();
+  arr = arr.filter(p=>p.id !== id);
+  saveProducts(arr);
+  renderAdminTable();
+  showToast('Product deleted');
+}
+
+/* -------------------------
+   Simple helper to escape HTML
+   ------------------------- */
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, function(m){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]; }); }
+
+/* -------------------------
+   Utilities / load and render
+   ------------------------- */
+function loadAndRender(){
+  PRODUCTS = loadProducts();
+  renderAll(true);
+  renderAdminTable && renderAdminTable();
+}
+
+/* -------------------------
+   Simple auth (for demo only)
+   ------------------------- */
+byId('accountBtn').addEventListener('click', ()=> { byId('authModal').classList.remove('hidden'); byId('authModal').setAttribute('aria-hidden','false'); });
+byId('authClose').addEventListener('click', ()=> { byId('authModal').classList.add('hidden'); byId('authModal').setAttribute('aria-hidden','true'); });
+
+byId('authForm').addEventListener('submit', (e)=> {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const username = fd.get('username').trim(), password = fd.get('password').trim();
+  if(!username || !password) return alert('Enter username and password');
+  const users = JSON.parse(localStorage.getItem(USERS_KEY) || '[]');
+  // demo allows signup by new username
+  const exists = users.find(u=>u.username === username && u.password === password);
+  if(exists){ localStorage.setItem(SESSION_KEY, JSON.stringify({username})); alert('Logged in'); byId('authModal').classList.add('hidden'); byId('authModal').setAttribute('aria-hidden','true'); byId('accountBtn').textContent = username; return; }
+  // else create and login
+  users.push({username, password});
+  localStorage.setItem(USERS_KEY, JSON.stringify(users));
+  localStorage.setItem(SESSION_KEY, JSON.stringify({username}));
+  alert('Account created and logged in');
+  byId('authModal').classList.add('hidden'); byId('authModal').setAttribute('aria-hidden','true');
+  byId('accountBtn').textContent = username;
+});
+
+/* -------------------------
+   initial load: set up admin table if open and UI
+   ------------------------- */
+document.addEventListener('DOMContentLoaded', ()=> {
+  // ensure category buttons active state
+  document.querySelectorAll('.catbtn').forEach(x => x.classList.toggle('active', x.textContent === 'All'));
+  // render admin table if admin open
+  if(!localStorage.getItem(PRODUCTS_KEY)) saveProducts(DEFAULT_PRODUCTS);
+  renderAll(true);
+  renderAdminTable();
+  // restore cart from storage
+  const savedCart = JSON.parse(localStorage.getItem(CART_KEY) || '[]'); if(Array.isArray(savedCart)) cart = savedCart;
+  refreshCartUI();
+});
+
+/* -------------------------
+   Close modals with ESC
+   ------------------------- */
+document.addEventListener('keydown', (e)=> {
+  if(e.key === 'Escape'){ closeModal(); byId('cartDrawer').classList.add('hidden'); byId('authModal').classList.add('hidden'); adminModal.classList.add('hidden'); }
+});
+
+/* -------------------------
+   End of script
+   ------------------------- */
+</script>
+</body>
+</html>
+
+
